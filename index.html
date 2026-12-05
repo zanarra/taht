@@ -849,7 +849,7 @@ $('rd').onclick=()=>{if(!mine.n){$('nm').focus();return}ready=!ready;$('rd').cla
 function renderSB(){const sb=$('sb');sb.innerHTML='';const h=document.createElement('h3');sb.append(h);
   if(phase==='game'){h.textContent=gtype==='exc'?'Excalibur':gtype==='train'?'Talim':gtype==='roul'?'Mücevher':gtype==='run'?'Koşu':gtype==='tag'?'Ebe':gtype==='lord'?'Derebeyi':'Can';[...PL].sort((a,b)=>b.hp-a.hp).forEach(p=>{const d=document.createElement('div');if(p.me)d.className='me';const a=document.createElement('span');a.textContent=CH[p.ch].e+' '+p.n;const b=document.createElement('span');b.textContent=gtype==='exc'?'⚔ '+(p.me?mine.ex:p.ex):gtype==='train'?'⚔ '+(p.me?mine.tp:p.tp):gtype==='roul'?'💎'+(p.me?mine.gn|0:gemCount(p.n))+(p.rn===rnd&&p.al===0?' ☠':''):(gtype==='run'&&p.rn===rnd&&p.rf>0)?'🏰':gtype==='tag'?(p.it?'🔥':'✓'):(p.rn===rnd&&p.al===0)?'☠':gtype==='lord'?'🏠'+p.ho.length+' ⚔'+p.sd.length+' ❤'+Math.max(0,p.hp|0):Math.max(0,p.hp|0);d.append(a,b);sb.append(d)})}
   else{h.textContent='Puan Durumu';const ps=scores();if(!ps.length){const d=document.createElement('div');d.textContent='Henüz kimse yok';sb.append(d)}ps.forEach(p=>{const d=document.createElement('div');if(p.me)d.className='me';const a=document.createElement('span');a.textContent=CH[p.ch].e+' '+p.n;const b=document.createElement('span');b.textContent=p.pts;d.append(a,b);sb.append(d)})}
-  $('gi').textContent=k<MG.length?'· Oyun '+(k+1)+'/'+MG.length:'· Final';$('st').textContent=room?'Çok oyunculu bağlantı ✓ · odada '+(others()+1)+' kişi · yol: '+(window.MPV||'?')+' · bulunan '+(window.MPD?MPD.j:0)+' · alınan '+(window.MPD?MPD.rx:0):'Tek kişilik mod (bağlantı yok)'+(window.MPERR?' – '+window.MPERR:'')}
+  $('gi').textContent=k<MG.length?'· Oyun '+(k+1)+'/'+MG.length:'· Final';$('st').textContent=room?'Çok oyunculu bağlantı ✓ · odada '+(others()+1)+' kişi · yol: '+(window.MPV||'?')+' · bulunan '+(window.MPD?MPD.j:0)+' · alınan '+(window.MPD?MPD.rx:0)+' · ⟳':'Tek kişilik mod (bağlantı yok)'+(window.MPERR?' – '+window.MPERR:'')}
 function hud(){const v=phase==='lobby'&&entered?'':'none';$('bar').style.display=v;$('top').style.display=v}
 
 // ---------- Oyun akışı ----------
@@ -2062,14 +2062,14 @@ let stg='baş';(async()=>{try{
   const others=new Map(),seen=new Map(),my={},subs=[],links=[],ok=[];let snap=null,timer=0,self='ben';
   const rebuild=()=>{snap=[{isMe:true,sameTab:true,peer:self,presence:my}].concat([...others].map(([id,p])=>({isMe:false,peer:id,presence:p})))};
   const notify=()=>{snap=null;const ch={peers:null,joined:[],left:[],updated:[]};subs.forEach(f=>{try{f(ch)}catch(e){}})};
-  const sendAll=()=>{links.forEach(l=>{try{MPD.tx++;l.send(my)}catch(e){}})};
+  const sendAll=()=>{const sn=[];others.forEach(v=>{if(v&&v.n)sn.push(v.n)});const pk=Object.assign({},my,{kor_sn:sn.slice(0,12)});links.forEach(l=>{try{MPD.tx++;l.send(pk)}catch(e){}})};
   const flush=()=>{timer=0;sendAll()};
   room={
     peers(){if(!snap)rebuild();return snap},
     presence(patch){for(const k in patch){if(patch[k]===null)delete my[k];else my[k]=patch[k]}snap=null;if(!timer)timer=setTimeout(flush,50);return Promise.resolve()},
     onPeers(fn){subs.push(fn);return()=>{const i=subs.indexOf(fn);if(i>=0)subs.splice(i,1)}}
   };
-  function link(M,tag){
+  function link(M,tag,re){
     if(M.selfId)self=M.selfId;
     const tr=M.joinRoom({appId:'taht-oyunlari-kankalar',rtcConfig:{iceServers:ICE}},name);
     const ac=tr.makeAction('pres');let send,get;
@@ -2080,10 +2080,34 @@ let stg='baş';(async()=>{try{
     get((d,id)=>{MPD.rx++;if(d&&typeof d==='object'){seen.set(id,Date.now());
       if(d.n){for(const[k,v]of others){if(k!==id&&v&&v.n===d.n){others.delete(k);seen.delete(k)}}}
       others.set(id,d);notify()}});
-    links.push({send,tag});ok.push(tag);window.MPV=ok.join('+');
+    links.push({send,tag,tr,M});if(!re){ok.push(tag);window.MPV=ok.join('+')}
   }
   setInterval(()=>{const t=Date.now();let ch=0;for(const[k,v]of seen){if(t-v>12000){seen.delete(k);if(others.delete(k))ch=1}}for(const k of[...others.keys()])if(!seen.has(k)){others.delete(k);ch=1}if(ch)notify()},3000);
   setInterval(sendAll,2000);
+  let lastRj=0,rjIx=0,busy=0;
+  const rejoin=async(all,force)=>{
+    const t=Date.now();if(busy||!links.length||(!force&&t-lastRj<12000))return false;
+    busy=1;lastRj=t;MPD.rj=(MPD.rj||0)+1;
+    const pick=all?links.slice():[links[rjIx++%links.length]];
+    try{for(const e of pick){
+      try{await e.tr.leave()}catch(x){}
+      const i=links.indexOf(e);if(i>=0)links.splice(i,1);
+      await new Promise(r=>setTimeout(r,400));
+      try{link(e.M,e.tag,1)}catch(x){await new Promise(r=>setTimeout(r,1500));try{link(e.M,e.tag,1)}catch(y){}}
+    }}finally{busy=0;lastRj=Date.now()}
+    return true};
+  window.MPRECON=()=>rejoin(true,true);
+  {const el=document.getElementById('st');if(el){el.style.cursor='pointer';el.title='Tıkla: bağlantıyı yeniden kur';el.style.pointerEvents='auto';el.addEventListener('click',()=>{window.MPRECON()})}}
+  const miss=new Map();let aloneSince=0;
+  setInterval(()=>{
+    const t=Date.now();if(!links.length)return;
+    const have=new Set([my.n]);others.forEach(v=>{if(v&&v.n)have.add(v.n)});
+    const want=new Set();others.forEach(v=>{if(v&&Array.isArray(v.kor_sn))v.kor_sn.forEach(n=>{if(n&&!have.has(n))want.add(n)})});
+    for(const n of[...miss.keys()])if(!want.has(n))miss.delete(n);
+    let bad=0;want.forEach(n=>{if(!miss.has(n))miss.set(n,t);else if(t-miss.get(n)>12000)bad=1});
+    if(bad){rejoin(false);miss.forEach((v,k)=>miss.set(k,Date.now()))}
+    if(others.size===0){if(!aloneSince)aloneSince=t;else if(t-aloneSince>40000){aloneSince=t;rejoin(true)}}else aloneSince=0;
+  },2000);
   const SETS=[['nostr',['https://esm.sh/trystero@0.21.6','https://cdn.jsdelivr.net/npm/trystero@0.21.6/+esm']],
     ['torrent',['https://esm.sh/trystero@0.21.6/torrent','https://esm.sh/@trystero-p2p/torrent@0.25.3']],
     ['mqtt',['https://esm.sh/trystero@0.21.6/mqtt']]];
