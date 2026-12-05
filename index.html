@@ -2054,10 +2054,11 @@ try{renderer.compile(scene,cam)}catch(e){}drawWin();renderChars();renderSB();int
 let stg='baş';(async()=>{try{
   const name=(decodeURIComponent(location.hash.slice(1))||'genel').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,32)||'genel';
   window.MPD={j:0,l:0,rx:0,tx:0};window.MPV='...';
-  const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:global.stun.twilio.com:3478'},
-    {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
-    {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'},
-    {urls:'turn:openrelay.metered.ca:443?transport=tcp',username:'openrelayproject',credential:'openrelayproject'}];
+  const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.relay.metered.ca:80'},
+    {urls:'turn:global.relay.metered.ca:80',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'},
+    {urls:'turn:global.relay.metered.ca:80?transport=tcp',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'},
+    {urls:'turn:global.relay.metered.ca:443',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'},
+    {urls:'turns:global.relay.metered.ca:443?transport=tcp',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'}];
   const others=new Map(),seen=new Map(),my={},subs=[],links=[],ok=[];let snap=null,timer=0,self='ben';
   const rebuild=()=>{snap=[{isMe:true,sameTab:true,peer:self,presence:my}].concat([...others].map(([id,p])=>({isMe:false,peer:id,presence:p})))};
   const notify=()=>{snap=null;const ch={peers:null,joined:[],left:[],updated:[]};subs.forEach(f=>{try{f(ch)}catch(e){}})};
