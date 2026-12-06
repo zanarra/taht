@@ -3001,6 +3001,26 @@ function tkLabel(a,b){if(/büyük görünen tuşa/.test(b))return a;return tkMap
 if(location.hash==='#gm')gmToggle();
 scene.autoUpdate=false;[R,AR,TG,LG,RG,DG,TY,XG,CG,HG,KG].forEach(g=>{const f=g.updateMatrixWorld;g.updateMatrixWorld=function(a){if(this.visible)f.call(this,a)}});
 try{scene.updateMatrixWorld(true);renderer.compile(scene,cam)}catch(e){}drawWin();renderChars();renderSB();introOpen=true;$('in').style.display='flex';ipvSet();hud();requestAnimationFrame(loop);
+// ---------- Bağlantı testi (F4): hangi yol engelli? ----------
+(()=>{let box=null,run=0;
+  const wsT=(u)=>new Promise(r=>{const t0=performance.now();let d=0;const f=(t)=>{if(d)return;d=1;try{w.close()}catch(e){}r(t+' ('+Math.round(performance.now()-t0)+' ms)')};let w;try{w=new WebSocket(u)}catch(e){return f('hata: '+e.message)}w.onopen=()=>f('AÇILDI ✓');w.onerror=()=>f('ENGELLİ ✗');setTimeout(()=>f('ZAMAN AŞIMI ✗'),7000)});
+  const iceT=(servers)=>new Promise(r=>{const got={host:0,srflx:0,relay:0};let pc;try{pc=new RTCPeerConnection({iceServers:servers})}catch(e){return r('RTCPeerConnection yok: '+e.message)}
+    const fin=()=>{try{pc.close()}catch(e){}r(got)};pc.createDataChannel('x');pc.onicecandidate=e=>{if(!e.candidate){fin();return}const m=/ typ (host|srflx|relay)/.exec(e.candidate.candidate);if(m)got[m[1]]++};
+    pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(e=>r('hata: '+e.message));setTimeout(fin,9000)});
+  async function test(){if(run)return;run=1;const out=[];const show=()=>{box.textContent=out.join('\n')};
+    out.push('🩺 BAĞLANTI TESTİ (F4: kapat)','');out.push('Oda: '+(window.MPROOM||'?')+'  ·  adres sonu: '+(location.hash||'(yok → genel)'));out.push('Yol: '+(window.MPV||'?')+' · bulunan '+(MPD.j|0)+' · alınan '+(MPD.rx|0)+' · gönderilen '+(MPD.tx|0)+' · yeniden bağlanma '+(MPD.rj|0));if(window.MPERR)out.push('Hata: '+window.MPERR);out.push('','Sunucu bağlantıları (7 sn içinde):');show();
+    const L=[['nostr','wss://relay.damus.io'],['nostr','wss://nos.lol'],['torrent','wss://tracker.webtorrent.dev'],['torrent','wss://tracker.openwebtorrent.com'],['mqtt','wss://broker.emqx.io:8084/mqtt'],['mqtt','wss://broker.hivemq.com:8884/mqtt']];
+    const rs=await Promise.all(L.map(async([t,u])=>t+'  '+u.replace('wss://','')+' → '+await wsT(u)));rs.forEach(x=>out.push(x));out.push('','WebRTC adayları toplanıyor (9 sn)…');show();
+    const a=await iceT([{urls:'stun:stun.l.google.com:19302'}]);const ic=window.MPICE||[];const b=await iceT(ic);out.pop();
+    out.push('Yalnız STUN: '+(typeof a==='string'?a:'yerel '+a.host+' · genel adres '+a.srflx+(a.srflx?' ✓':' ✗')));
+    out.push('STUN+TURN: '+(typeof b==='string'?b:'yerel '+b.host+' · genel adres '+b.srflx+' · röle(TURN) '+b.relay+(b.relay?' ✓':' ✗')));
+    out.push('','Yorum:');const okWs=rs.filter(x=>/AÇILDI/.test(x)).length;
+    if(!okWs)out.push('• Hiçbir sunucuya bağlanılamıyor: internet sağlayıcısı/VPN/DNS/güvenlik duvarı engelliyor olabilir.');else if(okWs<rs.length)out.push('• Bazı sunucular engelli ('+okWs+'/'+rs.length+' açık); oyun yine de bulabilir.');else out.push('• Sunucuların hepsi açık.');
+    if(typeof a!=='string'&&!a.srflx)out.push('• STUN yanıtı yok: UDP engelli olabilir (VPN/güvenlik duvarı/tarayıcı WebRTC ayarı).');
+    if(typeof b!=='string'&&!b.relay)out.push('• TURN röle adayı yok: röle sunucusu engelli ya da kotası dolmuş olabilir.');
+    if(okWs===rs.length&&typeof a!=='string'&&a.srflx&&typeof b!=='string'&&b.relay)out.push('• Ağ sağlıklı görünüyor. Oda adının arkadaşlarınla aynı olduğundan emin ol.');
+    show();run=0}
+  addEventListener('keydown',e=>{if(e.code!=='F4')return;e.preventDefault();if(box){box.remove();box=null;return}box=document.createElement('pre');box.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:200;max-width:92vw;max-height:86vh;overflow:auto;background:#0b0a10f2;color:#e8e0c8;border:2px solid #c9a227;border-radius:10px;padding:14px 18px;font:13px/1.5 monospace;white-space:pre-wrap;margin:0';document.body.appendChild(box);test()})})();
 // ---------- Çok oyunculu: Trystero (WebRTC, sunucusuz) ile room uyumluluk katmanı ----------
 // Oda adı: sayfa adresinin # kısmı (örn. site.netlify.app/#kankalar). Yoksa 'genel'.
 let stg='baş';(async()=>{try{
@@ -3011,6 +3031,7 @@ let stg='baş';(async()=>{try{
     {urls:'turn:global.relay.metered.ca:80?transport=tcp',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'},
     {urls:'turn:global.relay.metered.ca:443',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'},
     {urls:'turns:global.relay.metered.ca:443?transport=tcp',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'}];
+  window.MPICE=ICE;window.MPROOM=name;
   const others=new Map(),seen=new Map(),my={},subs=[],links=[],ok=[];let snap=null,timer=0,self='ben';
   const rebuild=()=>{snap=[{isMe:true,sameTab:true,peer:self,presence:my}].concat([...others].map(([id,p])=>({isMe:false,peer:id,presence:p})))};
   const notify=()=>{snap=null;const ch={peers:null,joined:[],left:[],updated:[]};subs.forEach(f=>{try{f(ch)}catch(e){}})};
