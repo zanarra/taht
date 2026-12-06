@@ -3008,7 +3008,7 @@ try{scene.updateMatrixWorld(true);renderer.compile(scene,cam)}catch(e){}drawWin(
     const fin=()=>{try{pc.close()}catch(e){}r(got)};pc.createDataChannel('x');pc.onicecandidateerror=e=>{if(errs)errs.push((e.errorCode||'?')+' '+String(e.errorText||'').slice(0,40)+' @'+String(e.url||'').replace(/^(turns?|stuns?):/,'$1:').slice(0,40))};pc.onicecandidate=e=>{if(!e.candidate){fin();return}const m=/ typ (host|srflx|relay)/.exec(e.candidate.candidate);if(m)got[m[1]]++};
     pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(e=>r('hata: '+e.message));setTimeout(fin,9000)});
   async function test(){if(run)return;run=1;const out=[];const show=()=>{box.textContent=out.join('\n')};
-    out.push('🩺 BAĞLANTI TESTİ (F4: kapat)','');out.push('Oda: '+(window.MPROOM||'?')+'  ·  adres sonu: '+(location.hash||'(yok → genel)'));out.push('Yol: '+(window.MPV||'?')+' · bulunan '+(MPD.j|0)+' · alınan '+(MPD.rx|0)+' · gönderilen '+(MPD.tx|0)+' · yeniden bağlanma '+(MPD.rj|0));if(window.MPERR)out.push('Hata: '+window.MPERR);out.push('','Sunucu bağlantıları (7 sn içinde):');show();
+    out.push('🩺 BAĞLANTI TESTİ (F4: kapat)','');out.push('Oda: '+(window.MPROOM||'?')+'  ·  adres sonu: '+(location.hash||'(yok → genel)'));out.push('Aktarım (MQTT) sunucusu açık: '+(MPD.mq|0)+' · aktarımdan alınan '+(MPD.mrx|0));out.push('Yol: '+(window.MPV||'?')+' · bulunan '+(MPD.j|0)+' · alınan '+(MPD.rx|0)+' · gönderilen '+(MPD.tx|0)+' · yeniden bağlanma '+(MPD.rj|0));if(window.MPERR)out.push('Hata: '+window.MPERR);out.push('','Sunucu bağlantıları (7 sn içinde):');show();
     const L=[['nostr','wss://relay.damus.io'],['nostr','wss://nos.lol'],['torrent','wss://tracker.webtorrent.dev'],['torrent','wss://tracker.openwebtorrent.com'],['mqtt','wss://broker.emqx.io:8084/mqtt'],['mqtt','wss://broker.hivemq.com:8884/mqtt']];
     const rs=await Promise.all(L.map(async([t,u])=>t+'  '+u.replace('wss://','')+' → '+await wsT(u)));rs.forEach(x=>out.push(x));out.push('','WebRTC adayları toplanıyor (9 sn)…');show();
     const ic=window.MPICE||[],errs=[];const [a,b]=await Promise.all([iceT([{urls:'stun:stun.l.google.com:19302'}]),iceT(ic,errs)]);out.pop();
@@ -3036,7 +3036,7 @@ let stg='baş';(async()=>{try{
   const others=new Map(),seen=new Map(),my={},subs=[],links=[],ok=[];let snap=null,timer=0,self='ben';
   const rebuild=()=>{snap=[{isMe:true,sameTab:true,peer:self,presence:my}].concat([...others].map(([id,p])=>({isMe:false,peer:id,presence:p})))};
   const notify=()=>{snap=null;const ch={peers:null,joined:[],left:[],updated:[]};subs.forEach(f=>{try{f(ch)}catch(e){}})};
-  const sendAll=()=>{const sn=[];others.forEach(v=>{if(v&&v.n)sn.push(v.n)});const pk=Object.assign({},my,{kor_sn:sn.slice(0,12)});links.forEach(l=>{try{MPD.tx++;l.send(pk)}catch(e){}})};
+  const sendAll=()=>{const sn=[];others.forEach(v=>{if(v&&v.n)sn.push(v.n)});const pk=Object.assign({},my,{kor_sn:sn.slice(0,12)});links.forEach(l=>{try{MPD.tx++;l.send(pk)}catch(e){}});try{mqPub(pk)}catch(e){}};
   const flush=()=>{timer=0;sendAll()};
   room={
     peers(){if(!snap)rebuild();return snap},
@@ -3058,6 +3058,33 @@ let stg='baş';(async()=>{try{
   }
   setInterval(()=>{const t=Date.now();let ch=0;for(const[k,v]of seen){if(t-v>12000){seen.delete(k);if(others.delete(k))ch=1}}for(const k of[...others.keys()])if(!seen.has(k)){others.delete(k);ch=1}if(ch)notify()},3000);
   setInterval(sendAll,2000);
+  // ---- Yedek yol: WebRTC'ye gerek duymayan MQTT aktarımı (herkese açık brokerlar, wss) ----
+  // WebRTC bağlantısı kurulamayan bilgisayarlar da bu yoldan birbirini görür. Hepsine birden bağlanılır.
+  const mqs=[],mqId=Math.random().toString(36).slice(2,10)+(Date.now()%1e5).toString(36),mqLast={};let mqSeq=0,mqTm=0,mqT=0,mqPend=null;
+  const MQ_URLS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081','wss://mqtt.eclipseprojects.io:443/mqtt'];
+  const mqEnc=new TextEncoder(),mqDec=new TextDecoder(),mqTopic='taht-oyunlari/'+name+'/p';
+  const mqStr=t=>{const b=mqEnc.encode(t);return[b.length>>8,b.length&255,...b]};
+  const mqRL=n=>{const r=[];do{let d=n%128;n=Math.floor(n/128);if(n>0)d|=128;r.push(d)}while(n>0);return r};
+  const mqPkt=(h,body)=>Uint8Array.from([h,...mqRL(body.length),...body]);
+  function mqStat(){const n=mqs.filter(x=>x.open).length;window.MPD.mq=n;window.MPV=ok.concat(n?['aktarım'+n]:[]).join('+')||'aktarım0'}
+  function mqGot(msg){if(!msg||msg.i===mqId||!msg.d||!msg.d.n)return;if(msg.q<=(mqLast[msg.i]||0)&&msg.q>(mqLast[msg.i]||0)-50)return;mqLast[msg.i]=msg.q;
+    const id='q'+msg.i,d=msg.d;MPD.mrx=(MPD.mrx|0)+1;seen.set(id,Date.now());for(const[k,v]of others){if(k!==id&&v&&v.n===d.n){others.delete(k);seen.delete(k)}}others.set(id,d);notify()}
+  function mqParse(L,u8){let b=L.buf;const m=new Uint8Array(b.length+u8.length);m.set(b);m.set(u8,b.length);b=m;
+    for(;;){if(b.length<2)break;let len=0,mul=1,i=1,fin=false;while(i<b.length&&i<=4){const c=b[i++];len+=(c&127)*mul;mul*=128;if(!(c&128)){fin=true;break}}if(!fin)break;
+      if(b.length<i+len)break;const h=b[0],body=b.subarray(i,i+len);b=b.subarray(i+len);const t=h>>4;
+      if(t===2){if(body[1]===0){L.open=true;L.retry=1500;L.ws.send(mqPkt(0x82,[0,1,...mqStr(mqTopic+'/+'),0]));mqStat()}}
+      else if(t===3){const tl=(body[0]<<8)|body[1];let o=2+tl;if((h>>1)&3)o+=2;try{mqGot(JSON.parse(mqDec.decode(body.subarray(o))))}catch(e){}}}
+    L.buf=b.slice()}
+  function mqConn(L){let ws;try{ws=new WebSocket(L.url,'mqtt')}catch(e){setTimeout(()=>mqConn(L),L.retry=Math.min(30000,L.retry*1.7));return}
+    L.ws=ws;L.open=false;L.buf=new Uint8Array(0);ws.binaryType='arraybuffer';
+    ws.onopen=()=>{try{ws.send(mqPkt(0x10,[...mqStr('MQTT'),4,2,0,30,...mqStr('taht'+mqId+Math.random().toString(36).slice(2,5))]))}catch(e){}};
+    ws.onmessage=e=>{try{mqParse(L,new Uint8Array(e.data))}catch(x){}};
+    ws.onclose=()=>{L.open=false;mqStat();clearInterval(L.pi);setTimeout(()=>mqConn(L),L.retry=Math.min(30000,L.retry*1.7))};ws.onerror=()=>{};
+    clearInterval(L.pi);L.pi=setInterval(()=>{if(L.open)try{ws.send(Uint8Array.of(0xC0,0))}catch(e){}},20000)}
+  function mqPub(pk){mqPend=pk;if(mqTm)return;mqTm=setTimeout(()=>{mqTm=0;const x=mqPend;mqPend=null;if(!x||!mqs.some(l=>l.open))return;mqT=Date.now();
+    const pkt=mqPkt(0x30,[...mqStr(mqTopic+'/'+mqId),...mqEnc.encode(JSON.stringify({i:mqId,q:++mqSeq,d:x}))]);mqs.forEach(l=>{if(l.open)try{l.ws.send(pkt)}catch(e){}})},Math.max(0,110-(Date.now()-mqT)))}
+  MQ_URLS.forEach(u=>{const L={url:u,open:false,retry:1500,buf:new Uint8Array(0)};mqs.push(L);mqConn(L)});
+  setInterval(()=>{mqStat();mqs.forEach(l=>{if(!l.open&&(!l.ws||l.ws.readyState>1))mqConn(l)})},15000);
   let lastRj=0,rjIx=0,busy=0;
   const rejoin=async(all,force)=>{
     const t=Date.now();if(busy||!links.length||(!force&&t-lastRj<12000))return false;
@@ -3089,8 +3116,8 @@ let stg='baş';(async()=>{try{
   await Promise.all(SETS.map(async([tag,urls])=>{
     for(const u of urls){try{const M=await import(u);if(M&&M.joinRoom){link(M,tag);return}errs.push(tag+':yok')}catch(e){errs.push(tag+':'+String(e&&e.message||e).slice(0,40))}}
   }));
-  if(!links.length){room=null;window.MPERR='hiçbir bağlantı yolu yüklenemedi ('+errs.join(' | ').slice(0,90)+')'}
-  else{window.MPD.e=errs.length;pubAll()}
+  if(!links.length){window.MPERR='WebRTC yolu yüklenemedi ('+errs.join(' | ').slice(0,70)+'); yalnızca aktarım yolu kullanılıyor'}
+  window.MPD.e=errs.length;pubAll()
 }catch(e){room=null;if(!window.MPERR)window.MPERR='v7 hata: '+String(e&&e.message||e).slice(0,70);console.warn('Çok oyunculu bağlantı kurulamadı',e)}})();
 </script>
 </body>
