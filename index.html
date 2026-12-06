@@ -3012,15 +3012,14 @@ try{scene.updateMatrixWorld(true);renderer.compile(scene,cam)}catch(e){}drawWin(
     const L=[['nostr','wss://relay.damus.io'],['nostr','wss://nos.lol'],['torrent','wss://tracker.webtorrent.dev'],['torrent','wss://tracker.openwebtorrent.com'],['mqtt','wss://broker.emqx.io:8084/mqtt'],['mqtt','wss://broker.hivemq.com:8884/mqtt']];
     const rs=await Promise.all(L.map(async([t,u])=>t+'  '+u.replace('wss://','')+' → '+await wsT(u)));rs.forEach(x=>out.push(x));out.push('','WebRTC adayları toplanıyor (9 sn)…');show();
     const ic=window.MPICE||[],errs=[];const [a,b]=await Promise.all([iceT([{urls:'stun:stun.l.google.com:19302'}]),iceT(ic,errs)]);out.pop();
-    const sites=['https://global.relay.metered.ca','https://stun.l.google.com','https://nos.lol'];const hs=await Promise.all(sites.map(u=>fetch(u,{mode:'no-cors',cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(6000):undefined}).then(()=>'ulaşıldı ✓',e=>'ULAŞILAMADI ✗').then(x=>u.replace('https://','')+' → '+x)));
+    const sites=['https://stun.l.google.com','https://nos.lol','https://tracker.webtorrent.dev'];const hs=await Promise.all(sites.map(u=>fetch(u,{mode:'no-cors',cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(6000):undefined}).then(()=>'ulaşıldı ✓',e=>'ULAŞILAMADI ✗').then(x=>u.replace('https://','')+' → '+x)));
     out.push('Alan adı erişimi:');hs.forEach(x=>out.push('  '+x));out.push('');
     out.push('Yalnız STUN: '+(typeof a==='string'?a:'yerel '+a.host+' · genel adres '+a.srflx+(a.srflx?' ✓':' ✗')));
-    out.push('STUN+TURN: '+(typeof b==='string'?b:'yerel '+b.host+' · genel adres '+b.srflx+' · röle(TURN) '+b.relay+(b.relay?' ✓':' ✗')));
+    out.push('Tüm STUN: '+(typeof b==='string'?b:'yerel '+b.host+' · genel adres '+b.srflx+(b.srflx?' ✓':' ✗')));
     if(errs.length){out.push('ICE hataları (kod · neden · sunucu):');[...new Set(errs)].slice(0,8).forEach(x=>out.push('  '+x));out.push('')}out.push('Yorum:');const okWs=rs.filter(x=>/AÇILDI/.test(x)).length;
     if(!okWs)out.push('• Hiçbir sunucuya bağlanılamıyor: internet sağlayıcısı/VPN/DNS/güvenlik duvarı engelliyor olabilir.');else if(okWs<rs.length)out.push('• Bazı sunucular engelli ('+okWs+'/'+rs.length+' açık); oyun yine de bulabilir.');else out.push('• Sunucuların hepsi açık.');
     if(typeof a!=='string'&&!a.srflx)out.push('• STUN yanıtı yok: UDP engelli olabilir (VPN/güvenlik duvarı/tarayıcı WebRTC ayarı).');
-    if(typeof b!=='string'&&!b.relay)out.push('• TURN röle adayı yok: röle sunucusu engelli ya da kotası dolmuş olabilir.');
-    if(okWs===rs.length&&typeof a!=='string'&&a.srflx&&typeof b!=='string'&&b.relay)out.push('• Ağ sağlıklı görünüyor. Oda adının arkadaşlarınla aynı olduğundan emin ol.');
+    if(okWs===rs.length&&typeof a!=='string'&&a.srflx&&typeof b!=='string'&&b.srflx)out.push('• Ağ sağlıklı görünüyor. Oda adının arkadaşlarınla aynı olduğundan emin ol.');
     show();run=0}
   addEventListener('keydown',e=>{if(e.code!=='F4')return;e.preventDefault();if(box){box.remove();box=null;return}box=document.createElement('pre');box.style.cssText='position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:200;max-width:92vw;max-height:86vh;overflow:auto;background:#0b0a10f2;color:#e8e0c8;border:2px solid #c9a227;border-radius:10px;padding:14px 18px;font:13px/1.5 monospace;white-space:pre-wrap;margin:0';document.body.appendChild(box);test()})})();
 // ---------- Çok oyunculu: Trystero (WebRTC, sunucusuz) ile room uyumluluk katmanı ----------
@@ -3028,11 +3027,11 @@ try{scene.updateMatrixWorld(true);renderer.compile(scene,cam)}catch(e){}drawWin(
 let stg='baş';(async()=>{try{
   const name=(decodeURIComponent(location.hash.slice(1))||'genel').toLowerCase().replace(/[^a-z0-9_-]/g,'').slice(0,32)||'genel';
   window.MPD={j:0,l:0,rx:0,tx:0};window.MPV='...';
-  const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.relay.metered.ca:80'},
-    {urls:'turn:global.relay.metered.ca:80',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'},
-    {urls:'turn:global.relay.metered.ca:80?transport=tcp',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'},
-    {urls:'turn:global.relay.metered.ca:443',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'},
-    {urls:'turns:global.relay.metered.ca:443?transport=tcp',username:'d80bf7e07e9c53bbdf02e973',credential:'paRWpItWAI0wF809'}];
+  const ICE=[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'},{urls:'stun:stun2.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'},{urls:'stun:stun.nextcloud.com:3478'},{urls:'stun:global.stun.twilio.com:3478'}];
+  // eşleştirme sunucuları: bir kısmı engelli olsa da açık olanlarda buluşulsun diye hepsine bağlanılır
+  const RELAYS={nostr:['wss://nos.lol','wss://relay.damus.io','wss://relay.primal.net','wss://nostr.mom','wss://relay.snort.social','wss://offchain.pub','wss://nostr.oxtr.dev','wss://relay.nostr.band'],
+    torrent:['wss://tracker.webtorrent.dev','wss://tracker.openwebtorrent.com','wss://tracker.btorrent.xyz','wss://tracker.files.fm:7073/announce','wss://tracker.ghostchu-services.top:443/announce'],
+    mqtt:['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://test.mosquitto.org:8081','wss://mqtt.eclipseprojects.io:443/mqtt']};
   window.MPICE=ICE;window.MPROOM=name;
   const others=new Map(),seen=new Map(),my={},subs=[],links=[],ok=[];let snap=null,timer=0,self='ben';
   const rebuild=()=>{snap=[{isMe:true,sameTab:true,peer:self,presence:my}].concat([...others].map(([id,p])=>({isMe:false,peer:id,presence:p})))};
@@ -3046,7 +3045,7 @@ let stg='baş';(async()=>{try{
   };
   function link(M,tag,re){
     if(M.selfId)self=M.selfId;
-    const tr=M.joinRoom({appId:'taht-oyunlari-kankalar',rtcConfig:{iceServers:ICE}},name);
+    const RL=RELAYS[tag]||[],tr=M.joinRoom({appId:'taht-oyunlari-kankalar',rtcConfig:{iceServers:ICE},relayUrls:RL,relayRedundancy:RL.length,trackerUrls:RL,trackerRedundancy:RL.length,brokerUrls:RL},name);
     const ac=tr.makeAction('pres');let send,get;
     if(Array.isArray(ac)){send=ac[0];get=ac[1]}else{send=(d,t)=>ac.send(d,t);get=f=>{ac.onMessage=f}}
     const onJoin=id=>{MPD.j++;try{send(my,id)}catch(e){}},onLeave=id=>{MPD.l++;others.delete(id);seen.delete(id);notify()};
