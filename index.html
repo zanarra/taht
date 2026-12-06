@@ -3004,17 +3004,19 @@ try{scene.updateMatrixWorld(true);renderer.compile(scene,cam)}catch(e){}drawWin(
 // ---------- Bağlantı testi (F4): hangi yol engelli? ----------
 (()=>{let box=null,run=0;
   const wsT=(u)=>new Promise(r=>{const t0=performance.now();let d=0;const f=(t)=>{if(d)return;d=1;try{w.close()}catch(e){}r(t+' ('+Math.round(performance.now()-t0)+' ms)')};let w;try{w=new WebSocket(u)}catch(e){return f('hata: '+e.message)}w.onopen=()=>f('AÇILDI ✓');w.onerror=()=>f('ENGELLİ ✗');setTimeout(()=>f('ZAMAN AŞIMI ✗'),7000)});
-  const iceT=(servers)=>new Promise(r=>{const got={host:0,srflx:0,relay:0};let pc;try{pc=new RTCPeerConnection({iceServers:servers})}catch(e){return r('RTCPeerConnection yok: '+e.message)}
-    const fin=()=>{try{pc.close()}catch(e){}r(got)};pc.createDataChannel('x');pc.onicecandidate=e=>{if(!e.candidate){fin();return}const m=/ typ (host|srflx|relay)/.exec(e.candidate.candidate);if(m)got[m[1]]++};
+  const iceT=(servers,errs)=>new Promise(r=>{const got={host:0,srflx:0,relay:0};let pc;try{pc=new RTCPeerConnection({iceServers:servers})}catch(e){return r('RTCPeerConnection yok: '+e.message)}
+    const fin=()=>{try{pc.close()}catch(e){}r(got)};pc.createDataChannel('x');pc.onicecandidateerror=e=>{if(errs)errs.push((e.errorCode||'?')+' '+String(e.errorText||'').slice(0,40)+' @'+String(e.url||'').replace(/^(turns?|stuns?):/,'$1:').slice(0,40))};pc.onicecandidate=e=>{if(!e.candidate){fin();return}const m=/ typ (host|srflx|relay)/.exec(e.candidate.candidate);if(m)got[m[1]]++};
     pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(e=>r('hata: '+e.message));setTimeout(fin,9000)});
   async function test(){if(run)return;run=1;const out=[];const show=()=>{box.textContent=out.join('\n')};
     out.push('🩺 BAĞLANTI TESTİ (F4: kapat)','');out.push('Oda: '+(window.MPROOM||'?')+'  ·  adres sonu: '+(location.hash||'(yok → genel)'));out.push('Yol: '+(window.MPV||'?')+' · bulunan '+(MPD.j|0)+' · alınan '+(MPD.rx|0)+' · gönderilen '+(MPD.tx|0)+' · yeniden bağlanma '+(MPD.rj|0));if(window.MPERR)out.push('Hata: '+window.MPERR);out.push('','Sunucu bağlantıları (7 sn içinde):');show();
     const L=[['nostr','wss://relay.damus.io'],['nostr','wss://nos.lol'],['torrent','wss://tracker.webtorrent.dev'],['torrent','wss://tracker.openwebtorrent.com'],['mqtt','wss://broker.emqx.io:8084/mqtt'],['mqtt','wss://broker.hivemq.com:8884/mqtt']];
     const rs=await Promise.all(L.map(async([t,u])=>t+'  '+u.replace('wss://','')+' → '+await wsT(u)));rs.forEach(x=>out.push(x));out.push('','WebRTC adayları toplanıyor (9 sn)…');show();
-    const a=await iceT([{urls:'stun:stun.l.google.com:19302'}]);const ic=window.MPICE||[];const b=await iceT(ic);out.pop();
+    const ic=window.MPICE||[],errs=[];const [a,b]=await Promise.all([iceT([{urls:'stun:stun.l.google.com:19302'}]),iceT(ic,errs)]);out.pop();
+    const sites=['https://global.relay.metered.ca','https://stun.l.google.com','https://nos.lol'];const hs=await Promise.all(sites.map(u=>fetch(u,{mode:'no-cors',cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(6000):undefined}).then(()=>'ulaşıldı ✓',e=>'ULAŞILAMADI ✗').then(x=>u.replace('https://','')+' → '+x)));
+    out.push('Alan adı erişimi:');hs.forEach(x=>out.push('  '+x));out.push('');
     out.push('Yalnız STUN: '+(typeof a==='string'?a:'yerel '+a.host+' · genel adres '+a.srflx+(a.srflx?' ✓':' ✗')));
     out.push('STUN+TURN: '+(typeof b==='string'?b:'yerel '+b.host+' · genel adres '+b.srflx+' · röle(TURN) '+b.relay+(b.relay?' ✓':' ✗')));
-    out.push('','Yorum:');const okWs=rs.filter(x=>/AÇILDI/.test(x)).length;
+    if(errs.length){out.push('ICE hataları (kod · neden · sunucu):');[...new Set(errs)].slice(0,8).forEach(x=>out.push('  '+x));out.push('')}out.push('Yorum:');const okWs=rs.filter(x=>/AÇILDI/.test(x)).length;
     if(!okWs)out.push('• Hiçbir sunucuya bağlanılamıyor: internet sağlayıcısı/VPN/DNS/güvenlik duvarı engelliyor olabilir.');else if(okWs<rs.length)out.push('• Bazı sunucular engelli ('+okWs+'/'+rs.length+' açık); oyun yine de bulabilir.');else out.push('• Sunucuların hepsi açık.');
     if(typeof a!=='string'&&!a.srflx)out.push('• STUN yanıtı yok: UDP engelli olabilir (VPN/güvenlik duvarı/tarayıcı WebRTC ayarı).');
     if(typeof b!=='string'&&!b.relay)out.push('• TURN röle adayı yok: röle sunucusu engelli ya da kotası dolmuş olabilir.');
